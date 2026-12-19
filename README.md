@@ -7,7 +7,7 @@ A toolkit for teachers in a single web page. Everything runs in the browser: fil
 ## Tools
 
 - **Writing:** word counter, reading level, AI writing check, compare texts, text cleanup, feedback comments
-- **PDF:** PDF editor (fill in forms, sign, add text, check marks and images, draw, highlight, white out, redact, reorder/rotate/duplicate/delete pages, add blank pages or another PDF, watermark, page numbers, flatten), secure redaction, compress, unlock (with the password), merge, split, PDF to images, images to PDF, PDF to text
+- **PDF:** Fill PDF form (just the form's own boxes, like Chrome; works on restricted forms such as USCIS forms), PDF editor (fill in forms, sign, add text, check marks and images, draw, highlight, white out, redact, reorder/rotate/duplicate/delete pages, add blank pages or another PDF, watermark, page numbers, flatten), secure redaction, compress, unlock (with the password), merge, split, PDF to images, images to PDF, PDF to text
 - **Files:** image converter, Word to PDF and text, text to Word, spreadsheet converter
 - **Grading:** quick grader, weighted grades, rubric builder
 - **Course:** Canvas-style module builder, citation maker (MLA 9 and APA 7)

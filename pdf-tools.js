@@ -159,7 +159,7 @@ document.addEventListener('click', async e => {
    of the page as it is shown (after rotation). toPdf/toDisp convert.
    ===================================================================== */
 const E = {};
-const resetE = () => Object.assign(E, { bytes: null, name: '', pdf: null, extra: {}, pages: [], objs: [], fields: [], vals: {}, imgs: {}, sel: null, hist: [], tool: 'select', zoom: 1, locked: false, pendingImg: null, editing: null, sig: E.sig || null, cur: null });
+const resetE = () => Object.assign(E, { xfa: false, fillMode: false, restricted: false, perms: null, bytes: null, name: '', pdf: null, extra: {}, pages: [], objs: [], fields: [], vals: {}, imgs: {}, sel: null, hist: [], tool: 'select', zoom: 1, locked: false, pendingImg: null, editing: null, sig: E.sig || null, cur: null });
 resetE();
 const DEF = { font: 'Helvetica', size: 12, bold: false, color: '#111111', ink: '#111111', inkW: 2, hl: '#ffd84d', mark: '✔' };
 let props = { ...DEF, ...ls.get('pe.props', {}) };
@@ -201,23 +201,31 @@ function undo() {
 }
 
 /* ----- open / close ----- */
-async function openEditor(file, tool = 'select') {
+async function openEditor(file, tool = 'select', fill = false) {
   if (!isPdf(file)) return toast('Choose a PDF.');
   const bytes = await u8(file); let pdf;
   try { pdf = await openPdfjs(bytes, file.name); } catch (e) { if (e?.message === 'load') libFail(); else toast('Couldn’t open that PDF.'); return; }
   resetE(); E.bytes = bytes; E.pdf = pdf; E.name = baseName(file.name);
   for (let i = 0; i < pdf.numPages; i++) { const pg = await pdf.getPage(i + 1); E.pages.push({ id: uid(), src: 'main', idx: i, base: pg.rotate, rot: 0, view: [...pg.view] }); }
+  E.fillMode = fill;
+  try { E.xfa = !!(await pdf.getMetadata()).info?.IsXFAPresent; } catch {}
   await loadForm(bytes);
-  $('pe-empty').hidden = true; $('pe-app').hidden = false; $('pe-lock').hidden = !E.locked;
+  setFillUI(fill);
+  $('pe-fillcount').textContent = E.fields.length ? `${E.fields.length} boxes · click one and type, Tab for the next` : '';
+  $('pe-empty').hidden = true; $('pe-app').hidden = false;
+  $('pe-lock').hidden = !E.locked && !E.restricted;
+  $('pe-lock').innerHTML = E.locked
+    ? 'This PDF is password-protected or restricted, so changes can’t be saved. Run it through <a href="#unlock-pdf">Unlock PDF</a>, then open the unlocked copy here.'
+    : E.fillMode ? 'This form has editing restrictions, but filling it in is allowed. Saving keeps it fillable.' : 'This PDF has editing restrictions, but filling in the form is allowed. Save keeps it as the original, fillable form. If you also add text, signatures, marks or page changes, Save makes a flattened copy instead (like printing to PDF).';
   setTool(tool); layout(); thumbs();
-  if (E.fields.length) toast(`${E.fields.length} fill-in field${E.fields.length > 1 ? 's' : ''} found. Click one to type.`);
+  if (E.fields.length) { toast(`${E.fields.length} fill-in field${E.fields.length > 1 ? 's' : ''} found. Click one to type.`); if (fill) setTimeout(() => { const pg = area.querySelector('.pe-page'); const top = [...(pg?.querySelectorAll('.ff') || [])].sort((x, y) => (parseFloat(x.style.top) - parseFloat(y.style.top)) || (parseFloat(x.style.left) - parseFloat(y.style.left)))[0]; top?.focus({ preventScroll: true }); }, 300); }
+  else if (fill) { toast('This PDF has no fill-in boxes. Use More tools to type on it.', 6000); }
 }
 async function loadForm(bytes) {
   E.fields = []; E.vals = {};
   try {
     const P = await lib('pdflib'), d = await P.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-    E.locked = d.isEncrypted;
-    if (E.locked) return;
+    if (d.isEncrypted) return loadFormPdfjs();
     const pages = d.getPages(), refIdx = new Map(pages.map((pg, i) => [pg.ref.toString(), i])), annIdx = new Map();
     pages.forEach((pg, i) => { const an = pg.node.Annots(); if (an) for (let k = 0; k < an.size(); k++) { const r = an.get(k); if (r instanceof P.PDFRef) annIdx.set(r.toString(), i); } });
     for (const f of d.getForm().getFields()) {
@@ -230,16 +238,54 @@ async function loadForm(bytes) {
         return { page, rect: [r.x, r.y, r.x + r.width, r.y + r.height], on: opts[i] };
       }).filter(w => w.page != null);
       if (!widgets.length) continue;
-      E.fields.push({ name, kind, options: opts, widgets, multi: kind === 'text' && f.isMultiline(), max: kind === 'text' ? f.getMaxLength() : undefined });
+      const al = kind === 'text' ? f.getAlignment?.() : 0;
+      E.fields.push({ name, kind, options: opts.map(o => ({ v: o, t: o })), widgets, multi: kind === 'text' && f.isMultiline(), max: kind === 'text' ? f.getMaxLength() : undefined, comb: kind === 'text' && !!f.isCombed?.(), align: al || 0 });
       E.vals[name] = kind === 'text' ? (f.getText() || '') : kind === 'check' ? f.isChecked() : kind === 'radio' ? (f.getSelected() || '') : (f.getSelected()[0] || '');
     }
   } catch (e) { console.warn('form', e); }
 }
+/* Restricted (owner-password) PDFs: pdf-lib can't decrypt them, but PDF.js can,
+   the same way Chrome's viewer does. Read fields from PDF.js widget annotations. */
+async function loadFormPdfjs() {
+  E.restricted = true;
+  const perms = await E.pdf.getPermissions().catch(() => null), F = (await pdfjs()).PermissionFlag || { PRINT: 4, MODIFY_ANNOTATIONS: 32, FILL_INTERACTIVE_FORMS: 256 };
+  E.perms = perms;
+  const can = f => !perms || perms.includes(f);
+  E.canFill = can(F.FILL_INTERACTIVE_FORMS) || can(F.MODIFY_ANNOTATIONS);
+  E.canPrint = can(F.PRINT);
+  if (!E.canFill && !E.canPrint) { E.locked = true; return; }
+  const byName = new Map();
+  for (let i = 0; i < E.pdf.numPages; i++) {
+    let anns; try { anns = await (await E.pdf.getPage(i + 1)).getAnnotations(); } catch { continue; }
+    for (const a of anns) {
+      if (a.subtype !== 'Widget' || a.readOnly || a.hidden || a.pushButton || !a.fieldName) continue;
+      const kind = a.fieldType === 'Tx' ? 'text' : a.fieldType === 'Btn' ? (a.radioButton ? 'radio' : a.checkBox ? 'check' : null) : a.fieldType === 'Ch' ? 'drop' : null;
+      if (!kind || (kind === 'drop' && a.multiSelect)) continue;
+      let f = byName.get(a.fieldName);
+      if (!f) {
+        f = { name: a.fieldName, kind, widgets: [], multi: !!a.multiLine, max: a.maxLen || undefined, comb: !!a.comb && a.maxLen > 0, align: a.textAlignment || 0,
+          fs: a.defaultAppearanceData?.fontSize || 0, options: (a.options || []).map(o => ({ v: o.exportValue, t: o.displayValue ?? o.exportValue })), tip: a.alternativeText || '' };
+        byName.set(a.fieldName, f); E.fields.push(f);
+        const fv = a.fieldValue;
+        E.vals[f.name] = kind === 'text' ? (fv ?? '') : kind === 'check' ? (fv != null && fv !== 'Off' && fv === a.exportValue) : kind === 'radio' ? (fv && fv !== 'Off' ? fv : '') : (Array.isArray(fv) ? fv[0] || '' : fv || '');
+      }
+      f.widgets.push({ page: i, rect: a.rect, on: kind === 'radio' ? a.buttonValue : kind === 'check' ? a.exportValue : undefined, id: a.id });
+    }
+  }
+  if (!E.canFill) E.fields = [];
+}
+const PE_SUB = $('pe-sub').textContent;
+function setFillUI(on) {
+  $('pe-app').classList.toggle('fill', on);
+  $('pe-h1').textContent = on ? 'Fill PDF form' : 'PDF editor';
+  $('pe-sub').textContent = on ? 'Click a box and type. Tab moves to the next box. Save when you’re done.' : PE_SUB;
+}
 async function closeEditor() {
   if (E.objs.length && !await confirmBox('Close this PDF?', 'Your changes that haven’t been saved will be lost.', 'Close')) return;
-  resetE(); area.innerHTML = ''; $('pe-thlist').innerHTML = ''; $('pe-app').hidden = true; $('pe-empty').hidden = false;
+  resetE(); setFillUI(false); area.innerHTML = ''; $('pe-thlist').innerHTML = ''; $('pe-app').hidden = true; $('pe-empty').hidden = false;
 }
 dropZone($('pe-file'), ([f]) => f && openEditor(f));
+dropZone($('fl-file'), async ([f]) => { if (!f) return; location.hash = 'pdf-editor'; await openEditor(f, 'select', true); });
 dropZone($('rd-file'), async ([f]) => { if (!f) return; location.hash = 'pdf-editor'; await openEditor(f, 'rd'); });
 
 /* ----- layout & painting ----- */
@@ -269,13 +315,28 @@ function drawFields(el) {
     const x = Math.min(a[0], b[0]) * s, y = Math.min(a[1], b[1]) * s, wd = Math.abs(a[0] - b[0]) * s, ht = Math.abs(a[1] - b[1]) * s;
     let e;
     if (f.kind === 'text') { e = document.createElement(f.multi ? 'textarea' : 'input'); e.value = E.vals[f.name] ?? ''; if (f.max) e.maxLength = f.max; }
+    else if (f.kind === 'check' && E.restricted) { e = document.createElement('input'); e.type = 'checkbox'; e.checked = !!E.vals[f.name]; }
     else if (f.kind === 'check') { e = document.createElement('input'); e.type = 'checkbox'; e.checked = !!E.vals[f.name]; }
     else if (f.kind === 'radio') { e = document.createElement('input'); e.type = 'radio'; e.name = 'pe-r-' + f.name; e.value = w.on ?? ''; e.checked = E.vals[f.name] === w.on; }
-    else { e = document.createElement('select'); e.innerHTML = ['', ...f.options].map(o => `<option ${o === E.vals[f.name] ? 'selected' : ''}>${esc(o)}</option>`).join(''); }
-    e.className = 'ff ff-' + f.kind; e.dataset.field = f.name; e.title = f.name; e.setAttribute('aria-label', f.name); e.autocomplete = 'off';
-    Object.assign(e.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px', fontSize: Math.max(8, Math.min(ht * 0.62, 13 * s)) + 'px' });
+    else { e = document.createElement('select'); e.innerHTML = [{ v: '', t: '' }, ...f.options].map(o => `<option value="${esc(o.v)}" ${o.v === E.vals[f.name] ? 'selected' : ''}>${esc(o.t)}</option>`).join(''); }
+    const label = niceName(f);
+    e.className = 'ff ff-' + f.kind; e.dataset.field = f.name; e.title = label; e.setAttribute('aria-label', label); e.autocomplete = 'off';
+    let fs = f.fs ? f.fs * s : Math.min(ht * 0.62, 13 * s); fs = Math.max(8, Math.min(fs, ht * 0.85 || fs));
+    Object.assign(e.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px', fontSize: fs + 'px' });
+    if (f.kind === 'text') {
+      e.style.textAlign = ['left', 'center', 'right'][f.align] || 'left';
+      if (f.comb && f.max && !f.multi) {
+        const cell = wd / f.max, cw = 0.6 * fs;
+        Object.assign(e.style, { fontFamily: '"Courier New", Courier, monospace', letterSpacing: Math.max(0, cell - cw) + 'px', paddingLeft: Math.max(0, (cell - cw) / 2) + 'px', paddingRight: 0, textAlign: 'left' });
+      }
+    }
     box.appendChild(e);
   }
+}
+function niceName(f) {
+  if (f.tip) return f.tip.replace(/\s+/g, ' ').trim().slice(0, 140);
+  const last = f.name.split('.').pop().replace(/\[\d+\]$/, '');
+  return last.replace(/^Pt\d+Line\w*?_/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2') || f.name;
 }
 area.addEventListener('input', e => setVal(e.target));
 area.addEventListener('change', e => setVal(e.target));
@@ -684,6 +745,7 @@ async function build(v) {
 }
 async function saveDlg() {
   if (E.locked) return toast('This PDF is locked. Run it through Unlock PDF first, then open the unlocked copy.');
+  if (E.restricted) return saveRestricted();
   if (E.editing) area.querySelector('.ob.editing')?.blur();
   const rd = E.objs.filter(o => o.type === 'rd').length;
   const v = await dialog({ title: 'Save PDF', ok: 'Save', body: `<label class="f" for="ps-name">File name</label><input id="ps-name" type="text" value="${esc(E.name)}-edited.pdf">
@@ -696,6 +758,59 @@ async function saveDlg() {
   $('pe-save').disabled = true; toast('Building your PDF…');
   try { const out = await build(v); await save(pdfName(v.name || E.name, '-edited'), new Blob([out], { type: 'application/pdf' })); }
   catch (err) { console.error(err); toast('Couldn’t save this PDF. ' + (err?.message || '')); }
+  $('pe-save').disabled = false;
+}
+
+/* Restricted PDFs: write answers with PDF.js into the original form (stays fillable).
+   Extra edits need a new document, so those are saved as a flattened, printed-style copy. */
+const pageStructureChanged = () => E.pages.length !== E.pdf.numPages || E.pages.some((p, i) => p.src !== 'main' || p.idx !== i || p.rot);
+function storeValues(pdf) {
+  for (const f of E.fields) {
+    const v = E.vals[f.name];
+    for (const w of f.widgets) {
+      if (f.kind === 'text') pdf.annotationStorage.setValue(w.id, { value: String(v ?? '') });
+      else if (f.kind === 'check') pdf.annotationStorage.setValue(w.id, { value: !!v });
+      else if (f.kind === 'radio') pdf.annotationStorage.setValue(w.id, { value: v === w.on });
+      else pdf.annotationStorage.setValue(w.id, { value: v || '' });
+    }
+  }
+}
+async function saveRestricted() {
+  if (E.editing) area.querySelector('.ob.editing')?.blur();
+  const extras = E.objs.length > 0 || pageStructureChanged();
+  if (extras && !E.canPrint) return toast('This PDF’s restrictions don’t allow a flattened copy. You can fill in the form fields and save, but not add other changes.');
+  const v = await dialog({ title: 'Save PDF', ok: 'Save', body: `<label class="f" for="ps-name">File name</label><input id="ps-name" type="text" value="${esc(E.name)}-filled.pdf">
+    ${E.canPrint ? `<label class="check"><input type="checkbox" id="ps-flat" ${extras ? 'checked disabled' : ''}> Save a flattened copy (answers can’t be changed)</label>
+    <label class="check"><input type="checkbox" id="ps-num"> Add page numbers</label>
+    <label class="f" for="ps-wm">Watermark (optional)</label><input id="ps-wm" type="text" placeholder="e.g. DRAFT">` : ''}
+    ${E.xfa ? '<p class="warn">This is an Adobe XFA form (common for government forms). The fillable copy shows your answers in Chrome, Edge, Firefox and Preview, but Adobe Reader may show it blank. To print, email or upload it, turn on the flattened copy.</p>' : ''}
+    <p class="small muted">${extras ? 'You added text, marks or page changes, so this saves as a flattened copy: each page becomes an image, like printing to PDF.' : `Leave “flattened” off to keep the original form, so the answers can still be changed later${E.xfa ? '' : ' in Chrome, Edge or Adobe Reader'}.`}</p>`,
+    onOpen: { validate: () => ({ name: $('ps-name').value.trim(), flat: !!$('ps-flat')?.checked, num: !!$('ps-num')?.checked, wm: $('ps-wm')?.value.trim() || '' }) } });
+  if (!v) return;
+  $('pe-save').disabled = true; toast('Building your PDF…');
+  try {
+    storeValues(E.pdf);
+    let out = await E.pdf.saveDocument();
+    if (v.flat || v.num || v.wm || extras) {
+      const L = await pdfjs(), filled = await L.getDocument({ data: out.slice(), isEvalSupported: false }).promise;
+      const P = await lib('pdflib'), d = await P.PDFDocument.create(), dpi = 170;
+      for (let i = 1; i <= filled.numPages; i++) {
+        const pg = await filled.getPage(i), c = document.createElement('canvas');
+        await renderTo(pg, dpi / 72, 0, c);
+        const img = await d.embedJpg(await (await blobOf(c, 'image/jpeg', 0.85)).arrayBuffer());
+        const [x0, y0, x1, y1] = pg.view, np = d.addPage([x1 - x0, y1 - y0]);
+        np.setMediaBox(x0, y0, x1 - x0, y1 - y0);
+        np.drawImage(img, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+        np.setRotation(P.degrees(pg.rotate));
+        c.width = c.height = 0;
+      }
+      const flatBytes = await d.save();
+      const keep = { bytes: E.bytes, fields: E.fields };
+      E.bytes = flatBytes; E.fields = [];
+      try { out = await build({ ...v, flat: false }); } finally { Object.assign(E, keep); }
+    }
+    await save(pdfName(v.name || E.name, '-filled'), new Blob([out], { type: 'application/pdf' }));
+  } catch (err) { console.error(err); toast('Couldn’t save this PDF. ' + (err?.message || '')); }
   $('pe-save').disabled = false;
 }
 
@@ -712,6 +827,7 @@ document.addEventListener('click', e => {
   if (a === 'pe-zin' || a === 'pe-zout') { const f = area.scrollTop / Math.max(1, area.scrollHeight); E.zoom = Math.min(3, Math.max(0.5, E.zoom + (a === 'pe-zin' ? 0.25 : -0.25))); layout(); area.scrollTop = f * area.scrollHeight; }
   if (a === 'pe-thumbs') $('pe-body').classList.toggle('thumbs');
   if (a === 'pe-close') closeEditor();
+  if (a === 'pe-full') { E.fillMode = false; setFillUI(false); setTool('select'); layout(); thumbs(); }
   if (a === 'pe-save') saveDlg();
   if (a === 'pe-blank') { const ref = E.pages[curIndex()], [w, h] = ref ? [ref.view[2] - ref.view[0], ref.view[3] - ref.view[1]] : [612, 792]; snap(); const n = { id: uid(), src: 'blank', idx: 0, base: 0, rot: ref ? ref.rot + ref.base : 0, view: [0, 0, w, h] }; E.pages.splice(curIndex() + 1, 0, n); E.cur = n.id; layout(); thumbs(); }
   if (a === 'pe-addpdf') $('pe-addfile').click();
