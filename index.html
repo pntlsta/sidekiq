@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sidekiq: teacher tools</title>
-<meta name="claude:search" content="Sidekiq is a toolkit for teachers that runs in the browser: a word counter, readability grader, AI writing check, draft comparison, text cleanup, feedback comment bank, rubric builder, quick grader, citation maker, file converters (images, PDF, Word, spreadsheets), a Canvas-style module builder, a time clock, a class timer and a name picker. It has a black header with a red name block, dark red accents and a sidebar of tools, like an all-in-one utility site or teacher dashboard.">
+<meta name="claude:search" content="Sidekiq is a toolkit for teachers that runs in the browser: a word counter, readability grader, AI writing check, draft comparison, text cleanup, feedback comment bank, rubric builder, quick grader, citation maker, a PDF editor that fills forms, signs, annotates, redacts and reorganizes pages, PDF compress, unlock, merge and split tools, file converters (images, PDF, Word, spreadsheets), a Canvas-style module builder, a time clock, a class timer and a name picker. It has a black header with a red name block, dark red accents and a sidebar of tools, like an all-in-one utility site or teacher dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wdth,wght@75..100,400..800&family=Dancing+Script:wght@600&family=Great+Vibes&family=Caveat:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#fbfbfb,#1b1b1b);--ink:light-dark(#111111,#f2f2f2);--muted:light-dark(#555555,#b0b0b0);
@@ -36,7 +36,7 @@ nav.side a:hover{background:var(--line)}
 nav.side a[aria-current]{background:var(--brand);color:#fff}
 nav.side a svg{width:18px;height:18px;flex:none}
 main{padding:26px clamp(16px,3vw,40px) 60px;max-width:1180px;width:100%}
-.tool[hidden]{display:none}
+.tool[hidden],.pe-props[hidden],[hidden]{display:none!important}
 .tool>header{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}
 .tool>header h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em}
 .tool>header p{margin:0;color:var(--muted);flex-basis:100%}
@@ -187,6 +187,60 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .menu button:hover,.menu button:focus{background:var(--soft)}
 .menu button.d{color:var(--red)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+/* PDF editor */
+.pe-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--card);border:1.5px solid var(--line);border-radius:12px 12px 0 0}
+.pe-tools{display:flex;flex-wrap:wrap;gap:2px}
+.pe-tools button{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;min-height:52px;padding:6px 6px;border:0;border-radius:10px;background:none;cursor:pointer;font-size:12px;color:var(--ink)}
+.pe-tools button svg{width:20px;height:20px}
+.pe-tools button:hover{background:var(--soft)}
+.pe-tools button[aria-pressed=true]{background:var(--brand);color:#fff}
+.pe-props{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px;border:1.5px solid var(--line);border-top:0;background:var(--soft);min-height:50px;font-size:14px}
+.pe-props select,.pe-props input{width:auto;padding:6px 8px;font-size:15px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.sw[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.pe-body{display:grid;grid-template-columns:150px minmax(0,1fr);border:1.5px solid var(--line);border-top:0;border-radius:0 0 12px 12px;height:max(480px,calc(100vh - 250px));overflow:hidden}
+#pe-thumbs{overflow:auto;border-right:1px solid var(--line);background:var(--card);padding:8px}
+#pe-thlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.th{display:grid;justify-items:center;gap:2px;padding:6px 2px;border-radius:8px;border:2px solid transparent}
+.th.cur{border-color:var(--brand)}
+.th.drop-before{box-shadow:0 -3px 0 var(--brand)}.th.drop-after{box-shadow:0 3px 0 var(--brand)}
+.thimg{border:1px solid var(--line);padding:0;background:#fff;cursor:grab;line-height:0}
+.thimg canvas{width:110px;height:auto;display:block}
+.thb{display:flex}.thb .ib{width:30px;height:30px;font-size:15px}
+#pe-pages{overflow:auto;background:var(--soft);padding:20px 12px;position:relative}
+.pe-page{position:relative;margin:0 auto 26px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.pe-page>canvas{position:absolute;inset:0;width:100%;height:100%}
+.pe-ov,.pe-ff{position:absolute;inset:0}
+.pe-ff{pointer-events:none}
+.pe-ff .ff{pointer-events:auto}
+#pe-pages:not([data-tool=select]) .pe-ff .ff{pointer-events:none}
+.pe-num{position:absolute;left:0;right:0;bottom:-21px;text-align:center;font-size:12px;color:var(--muted)}
+.ob{position:absolute;touch-action:none;cursor:move}
+.ob.sel{outline:2px dashed var(--brand);outline-offset:2px}
+.ob.text{white-space:pre;min-width:4px}
+.ob.text.editing{cursor:text;outline:2px solid var(--brand);background:rgba(255,255,255,.7)}
+.ob.img img{width:100%;height:100%;display:block;pointer-events:none}
+.ob.hl{opacity:.4;mix-blend-mode:multiply}
+.ob.wo{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+.ob.rd{background:#000;opacity:.85}
+.ob.ink{overflow:visible}
+.ob .h{position:absolute;right:-8px;bottom:-8px;width:16px;height:16px;background:var(--brand);border:2px solid #fff;border-radius:3px;cursor:nwse-resize}
+#pe-pages[data-tool=select] .pe-ov{touch-action:pan-x pan-y}
+#pe-pages:not([data-tool=select]) .pe-ov{touch-action:none;cursor:crosshair}
+#pe-pages[data-tool=text] .pe-ov{cursor:text}
+.pe-ff .ff{position:absolute;border:1px solid rgba(40,90,200,.55);background:rgba(120,160,255,.16);color:#111;padding:0 3px;border-radius:2px;font-family:Helvetica,Arial,sans-serif;min-height:0;resize:none;line-height:1.15}
+.pe-ff .ff:focus{background:rgba(120,160,255,.3);outline:2px solid #2b5cd6;outline-offset:0}
+.pe-ff .ff-check,.pe-ff .ff-radio{margin:0;accent-color:#2b5cd6}
+.sgpad{width:100%;height:auto;aspect-ratio:3/1;border:1.5px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;display:block}
+.sgsaved{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:4px;cursor:pointer;height:58px}
+.sgsaved img{height:46px}
+.feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:16px}
+.feats div{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px}
+.feats b{display:block;font-stretch:75%;font-size:19px}
+.cp-res{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-top:14px}
+.cp-res s{font-size:22px;color:var(--muted)}
+.cp-res b{font-size:34px;background:var(--brand);color:#fff;border-radius:8px;padding:2px 12px;font-stretch:75%}
+@media(max-width:760px){.pe-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#pe-thumbs{display:none}.pe-body.thumbs #pe-thumbs{display:block;border-right:0;border-bottom:1px solid var(--line)}.pe-body.thumbs #pe-thlist{display:flex;overflow-x:auto}.pe-tools button{min-width:48px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-width:600px){table{font-size:13px}}
 </style>
@@ -311,6 +365,89 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 </section>
 
 <!-- ============ FILES ============ -->
+<!-- ============ PDF ============ -->
+<section class="tool" id="t-pdf-editor" hidden>
+  <header><h1>PDF editor</h1><p>Fill in forms, sign, add text and images, draw, highlight, white out, redact and organize pages. The PDF never leaves your browser.</p></header>
+  <div id="pe-empty">
+    <label class="drop" style="padding:48px 20px"><input type="file" id="pe-file" accept="application/pdf,.pdf"><b>Drop a PDF here or click to open one</b><span class="muted small">Fill-in boxes on forms show up ready to type in.</span></label>
+    <div class="feats">
+      <div><b>Fill and sign</b><span class="small muted">Type into form fields, or click anywhere to add text, check marks and a drawn or typed signature.</span></div>
+      <div><b>Mark up</b><span class="small muted">Highlight, draw, add images, and white out mistakes to type over them.</span></div>
+      <div><b>Redact</b><span class="small muted">Black out text so it is truly removed. Search for words, emails or ID numbers.</span></div>
+      <div><b>Organize</b><span class="small muted">Reorder, rotate, duplicate and delete pages, add blank pages or pages from another PDF.</span></div>
+    </div>
+  </div>
+  <div id="pe-app" hidden>
+    <div id="pe-lock" class="warn" hidden>This PDF is password-protected or restricted, so changes can't be saved. Run it through <a href="#unlock-pdf">Unlock PDF</a>, then open the unlocked copy here.</div>
+    <div class="pe-bar">
+      <div class="pe-tools" id="pe-tools" role="toolbar" aria-label="Editing tools"></div>
+      <span class="fill"></span>
+      <div class="row" style="gap:4px">
+        <button class="ib" data-act="pe-undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+        <button class="ib" data-act="pe-zout" aria-label="Zoom out">−</button><span id="pe-zoomv" class="small" style="min-width:3.2em;text-align:center">100%</span><button class="ib" data-act="pe-zin" aria-label="Zoom in">+</button>
+        <button class="b sm ghost" data-act="pe-thumbs">Pages</button>
+        <button class="b sm ghost" data-act="pe-close">Close</button>
+        <button class="b sm p" data-act="pe-save" id="pe-save">Save PDF</button>
+      </div>
+    </div>
+    <div class="pe-props" id="pe-props"></div>
+    <div class="pe-props" id="pe-find" hidden><input id="pe-q" type="search" placeholder="Find text to redact" style="width:210px" aria-label="Find text to redact"><button class="b sm" data-perd="text">Mark matches</button><span class="small muted">or mark every</span><button class="chip" data-perd="email">Email</button><button class="chip" data-perd="phone">Phone number</button><button class="chip" data-perd="id">ID number</button><span class="fill"></span><button class="b sm ghost" data-perd="clear">Clear redactions</button></div>
+    <div class="pe-body" id="pe-body">
+      <aside id="pe-thumbs" aria-label="Pages"><ol id="pe-thlist"></ol><div style="display:grid;gap:6px;margin-top:10px"><button class="b sm" data-act="pe-blank">+ Blank page</button><button class="b sm" data-act="pe-addpdf">+ Add PDF</button></div></aside>
+      <div id="pe-pages" data-tool="select"></div>
+    </div>
+    <input type="file" id="pe-imgfile" accept="image/*" hidden><input type="file" id="pe-addfile" accept="application/pdf,.pdf" hidden>
+  </div>
+</section>
+
+<section class="tool" id="t-redact-pdf" hidden>
+  <header><h1>Redact PDF</h1><p>Black out names, grades, ID numbers or anything else so it is truly removed, not just covered up.</p></header>
+  <label class="drop"><input type="file" id="rd-file" accept="application/pdf,.pdf"><b>Drop a PDF to redact</b><span class="muted small">It opens in the PDF editor with the redaction tool ready.</span></label>
+  <div class="card" style="margin-top:16px"><h3>How it works</h3><ol class="small" style="margin:0;padding-left:20px">
+    <li>Drag boxes over what to hide, or search for a word, and mark every email, phone number or ID number at once.</li>
+    <li>Click Save PDF. Each page with a redaction is rebuilt as an image with the black boxes burned in.</li>
+    <li>The hidden text is gone from the file: it can't be copied, searched or uncovered. Pages without redactions stay as they were.</li></ol></div>
+</section>
+
+<section class="tool" id="t-compress-pdf" hidden>
+  <header><h1>Compress PDF</h1><p>Shrink a PDF so it fits in an email or under an LMS upload limit.</p></header>
+  <label class="drop"><input type="file" id="cp-file" accept="application/pdf,.pdf"><b>Drop a PDF here or click to choose</b></label>
+  <p class="note" id="cp-status"></p>
+  <div class="row" style="margin-top:10px"><label class="small" for="cp-level">Level</label><select id="cp-level" style="width:auto"><option value="light">Light: keeps text selectable</option><option value="balanced" selected>Balanced: pages at 150 DPI</option><option value="strong">Strong: pages at 100 DPI, smallest</option></select><button class="b p" data-act="cp-go" id="cp-go">Compress</button></div>
+  <p class="note">Balanced and Strong turn each page into an image. That shrinks scans and photo-heavy files the most, but the text can no longer be selected or searched.</p>
+  <div id="cp-out"></div>
+</section>
+
+<section class="tool" id="t-unlock-pdf" hidden>
+  <header><h1>Unlock PDF</h1><p>Remove the password or the printing and copying restrictions from a PDF you're allowed to change.</p></header>
+  <label class="drop"><input type="file" id="ul-file" accept="application/pdf,.pdf"><b>Drop a locked PDF here or click to choose</b><span class="muted small">If it needs a password to open, you'll be asked for it.</span></label>
+  <p class="note" id="ul-status"></p>
+  <div class="row" style="margin-top:10px"><label class="small" for="ul-dpi">Quality</label><select id="ul-dpi" style="width:auto"><option value="150">Standard (150 DPI)</option><option value="200" selected>High (200 DPI)</option><option value="300">Print (300 DPI)</option></select><button class="b p" data-act="ul-go" id="ul-go">Unlock</button></div>
+  <p class="note">The unlocked copy is rebuilt from images of each page, so it opens and prints anywhere and can be edited here, but its text can't be selected.</p>
+</section>
+
+<section class="tool" id="t-split-pdf" hidden>
+  <header><h1>Split PDF</h1><p>Break a PDF into separate files by page ranges, every page, or every few pages.</p></header>
+  <label class="drop"><input type="file" id="sp-file" accept="application/pdf,.pdf"><b>Drop a PDF here or click to choose</b></label>
+  <p class="note" id="sp-status"></p>
+  <div class="card" style="margin-top:12px">
+    <div class="row"><label class="check" style="margin:0"><input type="radio" name="sp-mode" id="sp-m1" value="ranges" checked> Page ranges</label><input id="sp-ranges" type="text" placeholder="1-3, 4-6, 7-" style="width:220px" aria-label="Page ranges"></div>
+    <div class="row"><label class="check"><input type="radio" name="sp-mode" id="sp-m2" value="every"> Every page on its own</label></div>
+    <div class="row"><label class="check" style="margin:0"><input type="radio" name="sp-mode" id="sp-m3" value="n"> Every</label><input id="sp-n" type="number" min="1" value="2" style="width:90px" aria-label="Pages per file"><span>pages</span></div>
+    <div class="row" style="margin-top:12px"><button class="b p" data-act="sp-go">Split</button><span class="note" style="margin:0">Each part becomes its own PDF. Several are saved together as a .zip.</span></div>
+  </div>
+</section>
+
+<section class="tool" id="t-pdf-images" hidden>
+  <header><h1>PDF to images</h1><p>Turn PDF pages into PNG, JPG or WebP images for slides, Google Classroom or a class website.</p></header>
+  <label class="drop"><input type="file" id="pi-file" accept="application/pdf,.pdf"><b>Drop a PDF here or click to choose</b></label>
+  <p class="note" id="pi-status"></p>
+  <div class="row" style="margin-top:10px"><label class="small" for="pi-fmt">Format</label><select id="pi-fmt" style="width:auto"><option value="image/png">PNG</option><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option></select>
+    <label class="small" for="pi-dpi">Resolution</label><select id="pi-dpi" style="width:auto"><option value="72">72 DPI (screen)</option><option value="150" selected>150 DPI</option><option value="200">200 DPI</option><option value="300">300 DPI (print)</option></select>
+    <input id="pi-pages" type="text" placeholder="Pages: all" style="width:140px" aria-label="Pages"><button class="b p" data-act="pi-go">Convert</button><button class="b" data-act="pi-zip">Save all (.zip)</button></div>
+  <ul class="files" id="pi-list"></ul>
+</section>
+
 <section class="tool" id="t-image-convert" hidden>
   <header><h1>Image converter</h1><p>Convert photos and screenshots to JPG, PNG or WebP, shrink them for slides and LMS uploads.</p></header>
   <label class="drop" id="ic-drop"><input type="file" id="ic-files" accept="image/*" multiple><b>Drop images here or click to choose</b><span class="muted small">JPG, PNG, WebP, GIF, BMP, SVG. Several at once is fine.</span></label>
@@ -336,13 +473,12 @@ dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 </section>
 
 <section class="tool" id="t-pdf-tools" hidden>
-  <header><h1>Merge and split PDFs</h1><p>Combine handouts into one packet, pull out the pages you need, or split a scan into single pages.</p></header>
+  <header><h1>Merge PDFs</h1><p>Combine handouts into one packet, keeping just the pages you need from each file.</p></header>
   <label class="drop"><input type="file" id="pm-files" accept="application/pdf,.pdf" multiple><b>Drop PDFs here or click to choose</b><span class="muted small">Reorder with the arrows. Leave Pages blank to keep every page.</span></label>
   <ul class="files" id="pm-list"></ul>
   <div class="row">
     <input id="pm-name" type="text" value="packet.pdf" style="width:180px" aria-label="Output file name">
     <button class="b p" data-act="pm-merge">Merge into one PDF</button>
-    <button class="b" data-act="pm-split">Split every page (.zip)</button>
   </div>
   <p class="note">Pages uses numbers and ranges, like <code>1-3, 5, 8-</code>.</p>
 </section>
@@ -530,7 +666,7 @@ const icons = {
   broom: 'M14 3l-4 9M6 12h8l2 9H4z', chat: 'M4 5h16v11H9l-5 4z', image: 'M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 5M15 9h.01', pdf: 'M6 2h9l5 5v15H6zM14 2v6h6M9 15h2a1.5 1.5 0 0 0 0-3H9v6',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5', text: 'M6 2h9l5 5v15H6zM14 2v6h6M9 12h6M9 16h6M9 20h4', word: 'M6 2h9l5 5v15H6zM14 2v6h6M8 12l1.5 6 2.5-5 2.5 5 1.5-6', table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 4v16',
   check: 'M4 13l5 5L20 6', percent: 'M5 19L19 5M7 7h.01M17 17h.01', grid: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18', modules: 'M4 4h16v5H4zM4 13h16v7H4zM7 16h6',
-  quote: 'M7 7h4v5c0 3-2 5-4 5M15 7h4v5c0 3-2 5-4 5', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', timer: 'M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4M10 2h4', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.5 4 2.5 4 6'
+  quote: 'M7 7h4v5c0 3-2 5-4 5M15 7h4v5c0 3-2 5-4 5', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', redact: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3.2 3.7M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1', compress: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7', unlock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.5-2', scissors: 'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9L20 20M8.1 16.1L20 4', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', timer: 'M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4M10 2h4', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.5 4 2.5 4 6'
 };
 const ic = (k, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}><path d="${icons[k] || icons.doc}"/></svg>`;
 
@@ -579,7 +715,8 @@ const libFail = () => toast('A converter library could not load. Check your conn
 /* ---------- navigation ---------- */
 const TOOLS = [
   ['Writing', [['word-count', 'Word counter', 'doc'], ['readability', 'Reading level', 'gauge'], ['ai-check', 'AI writing check', 'robot'], ['compare', 'Compare texts', 'diff'], ['cleanup', 'Text cleanup', 'broom'], ['feedback', 'Feedback comments', 'chat']]],
-  ['Files', [['image-convert', 'Image converter', 'image'], ['images-pdf', 'Images to PDF', 'pdf'], ['pdf-tools', 'Merge and split PDFs', 'layers'], ['pdf-text', 'PDF to text', 'text'], ['word-convert', 'Word to PDF and text', 'word'], ['text-word', 'Text to Word', 'word'], ['sheets', 'Spreadsheet converter', 'table']]],
+  ['PDF', [['pdf-editor', 'PDF editor', 'edit'], ['redact-pdf', 'Redact PDF', 'redact'], ['compress-pdf', 'Compress PDF', 'compress'], ['unlock-pdf', 'Unlock PDF', 'unlock'], ['pdf-tools', 'Merge PDFs', 'layers'], ['split-pdf', 'Split PDF', 'scissors'], ['pdf-images', 'PDF to images', 'image'], ['images-pdf', 'Images to PDF', 'pdf'], ['pdf-text', 'PDF to text', 'text']]],
+  ['Files', [['image-convert', 'Image converter', 'image'], ['word-convert', 'Word to PDF and text', 'word'], ['text-word', 'Text to Word', 'word'], ['sheets', 'Spreadsheet converter', 'table']]],
   ['Grading', [['grader', 'Quick grader', 'check'], ['weighted', 'Weighted grades', 'percent'], ['rubric', 'Rubric builder', 'grid']]],
   ['Course', [['modules', 'Module builder', 'modules'], ['citations', 'Citation maker', 'quote']]],
   ['Classroom', [['time-clock', 'Time clock', 'clock'], ['timer', 'Class timer', 'timer'], ['picker', 'Name picker', 'users']]]
@@ -1595,9 +1732,11 @@ $('jc-import').addEventListener('change', async e => {
 onShow.modules = jcDraw;
 if (!ls.get('jc', null)) { jv = { view: 'course', cid: J.courses[0].id, sec: 'modules' }; jSave(); }
 
+window.SK = { $, esc, ls, uid, toast, copy, save, lib, pdfjs, dialog, confirmBox, fmtBytes, baseName, dropZone, onShow, setField, libFail, pageList, ic, current };
 route();
 }
 </script>
+<script src="pdf-tools.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

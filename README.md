@@ -7,7 +7,8 @@ A toolkit for teachers in a single web page. Everything runs in the browser: fil
 ## Tools
 
 - **Writing:** word counter, reading level, AI writing check, compare texts, text cleanup, feedback comments
-- **Files:** image converter, images to PDF, merge and split PDFs, PDF to text, Word to PDF and text, text to Word, spreadsheet converter
+- **PDF:** PDF editor (fill in forms, sign, add text, check marks and images, draw, highlight, white out, redact, reorder/rotate/duplicate/delete pages, add blank pages or another PDF, watermark, page numbers, flatten), secure redaction, compress, unlock (with the password), merge, split, PDF to images, images to PDF, PDF to text
+- **Files:** image converter, Word to PDF and text, text to Word, spreadsheet converter
 - **Grading:** quick grader, weighted grades, rubric builder
 - **Course:** Canvas-style module builder, citation maker (MLA 9 and APA 7)
 - **Classroom:** time clock, class timer, name picker and groups
@@ -22,6 +23,7 @@ Saved work (courses, punches, rubrics, comments, citations) lives in your browse
 
 ## Notes
 
-- No build step: edit `index.html` and push.
+- No build step: edit `index.html` (and `pdf-tools.js` for the PDF tools) and push.
+- Redaction is real: pages with redaction boxes are rebuilt as images, so the covered text is removed, not just hidden.
 - File converters load these libraries from public CDNs the first time they are used: pdf-lib, jsPDF, PDF.js, mammoth, SheetJS, docx and JSZip.
 - The "Ask Claude" and "Draft with Claude" features only work when the page is opened as a Claude artifact; on this site they are hidden.
